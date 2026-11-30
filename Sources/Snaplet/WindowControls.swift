@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import Observation
+import OSLog
 
 @MainActor
 @Observable
@@ -21,6 +22,7 @@ final class WindowControls {
     private var history: [(window: AXUIElement, frame: CGRect)] = []
     private var dockedLayout: DockedLayout?
     private var dockedWindows: [DockedWindow] = []
+    private let dragLogger = Logger(subsystem: "local.snaplet.app", category: "WindowDrag")
 
     var hasDockedWindows: Bool { !dockedWindows.isEmpty }
     var targetIsDocked: Bool {
@@ -174,12 +176,72 @@ final class WindowControls {
     }
 
     func dropPreview(for element: AXUIElement, at point: CGPoint) -> CGRect? {
+        let id = dockedWindows.first { CFEqual($0.element, element) }?.id ?? UUID()
+        guard let plan = dropPlan(for: id, at: point), case let .dock(layout) = plan.drop else { return nil }
+        return layout.placements(in: plan.bounds).first { $0.id == id }?.frame
+    }
+
+    func prepareWindowDrag() {
+        removeClosedDockedWindows()
+    }
+
+    func finishDrag(of element: AXUIElement, from initialFrame: CGRect, at point: CGPoint) {
+        guard AXIsProcessTrusted(), let current = Self.frame(of: element) else { return }
+        removeClosedDockedWindows()
+        let existing = dockedWindows.first { CFEqual($0.element, element) }
+        let dragged = existing ?? DockedWindow(element: element, floatingFrame: initialFrame)
+        guard let plan = dropPlan(for: dragged.id, at: point) else { return }
+
+        var nextWindows = dockedWindows.filter { $0.id != dragged.id }
+        let nextLayout: DockedLayout?
+        var additionalPlacement: [(window: AXUIElement, frame: CGRect)] = []
+        let message: String
+        switch plan.drop {
+        case let .dock(layout):
+            nextLayout = layout
+            nextWindows.append(dragged)
+            message = "Window docked."
+        case let .float(layout):
+            nextLayout = layout
+            var floatingFrame = CGRect(origin: current.origin, size: dragged.floatingFrame.size)
+            if let primary = NSScreen.screens.first, let destination = NSScreen.screens.first(where: {
+                WindowGeometry.flip($0.frame, primaryScreenHeight: primary.frame.height).contains(point)
+            }) {
+                let bounds = WindowGeometry.flip(destination.visibleFrame, primaryScreenHeight: primary.frame.height)
+                floatingFrame = WindowGeometry.transferred(floatingFrame, from: bounds, to: bounds)
+            }
+            additionalPlacement.append((element, floatingFrame))
+            message = "Window floated."
+        }
+
+        let frames = placements(for: nextLayout, windows: nextWindows, within: plan.bounds) + additionalPlacement
+        guard applyPlacements(frames) else {
+            if existing != nil { restoreDockedDrag(of: element, to: initialFrame) }
+            return
+        }
+        dockedLayout = nextLayout
+        dockedWindows = nextWindows
+        status = message
+        dragLogger.notice("Drop applied and window frames verified: \(message, privacy: .public)")
+    }
+
+    func restoreDockedDrag(of element: AXUIElement, to frame: CGRect) {
+        guard dockedWindows.contains(where: { CFEqual($0.element, element) }),
+              let current = Self.frame(of: element), !Self.matches(current, frame) else { return }
+        Self.setFrame(frame, on: element)
+        if !Self.hasFrame(frame, on: element) {
+            status = "Could not restore the dragged window to its tile."
+        }
+    }
+
+    private func dropPlan(for id: UUID, at point: CGPoint) -> (drop: DockedLayout.Drop, bounds: CGRect)? {
         guard let screen = NSScreen.screens.first else { return nil }
         let display = WindowGeometry.flip(screen.frame, primaryScreenHeight: screen.frame.height)
         let bounds = WindowGeometry.flip(screen.visibleFrame, primaryScreenHeight: screen.frame.height)
-        let id = dockedWindows.first { CFEqual($0.element, element) }?.id ?? UUID()
-        let plan = DockedLayout.layoutForDrop(id, at: point, display: display, within: bounds, from: dockedLayout)
-        return plan?.placements(in: bounds).first { $0.id == id }?.frame
+        guard let drop = DockedLayout.drop(id, at: point, display: display, within: bounds, from: dockedLayout) else {
+            return nil
+        }
+        return (drop, bounds)
     }
 
     func floatTargetWindow() {

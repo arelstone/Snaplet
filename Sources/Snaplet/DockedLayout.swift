@@ -20,6 +20,11 @@ enum DockEdge: String, CaseIterable, Identifiable {
 }
 
 indirect enum DockedLayout: Equatable {
+    enum Drop: Equatable {
+        case dock(DockedLayout)
+        case float(DockedLayout?)
+    }
+
     case window(UUID)
     case split(horizontal: Bool, DockedLayout, DockedLayout)
 
@@ -58,6 +63,15 @@ indirect enum DockedLayout: Equatable {
         let distance = min(26, min(target.frame.width, target.frame.height) / 4)
         guard let edge = DockEdge.nearest(to: point, in: target.frame, within: distance) else { return nil }
         return layout.removing(id)?.inserting(id, beside: target.id, at: edge)
+    }
+
+    static func drop(_ id: UUID, at point: CGPoint, display: CGRect,
+                     within bounds: CGRect, from layout: Self?) -> Drop? {
+        if let target = layoutForDrop(id, at: point, display: display, within: bounds, from: layout) {
+            return .dock(target)
+        }
+        let remaining = layout?.removing(id)
+        return remaining == layout ? nil : .float(remaining)
     }
 
     func removing(_ id: UUID) -> Self? {

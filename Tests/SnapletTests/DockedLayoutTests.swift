@@ -88,4 +88,30 @@ struct DockedLayoutTests {
                                .split(horizontal: false, .window(dragged), .window(anchor))))
         #expect(next?.placements(in: bounds).filter { $0.id == dragged }.count == 1)
     }
+
+    @Test func aFloatingWindowDocksOnlyAtAPreviewedEdge() {
+        let existing = UUID()
+        let dragged = UUID()
+        let bounds = CGRect(x: 0, y: 0, width: 900, height: 600)
+        let layout = DockedLayout.window(existing)
+        #expect(DockedLayout.drop(dragged, at: CGPoint(x: 890, y: 300), display: bounds,
+                                  within: bounds, from: layout)
+                == .dock(.split(horizontal: true, .window(existing), .window(dragged))))
+        #expect(DockedLayout.drop(dragged, at: CGPoint(x: 450, y: 300), display: bounds,
+                                  within: bounds, from: layout) == nil)
+    }
+
+    @Test func aManagedWindowCanMoveToAnotherEdgeOrFloat() {
+        let existing = UUID()
+        let dragged = UUID()
+        let bounds = CGRect(x: 0, y: 0, width: 900, height: 600)
+        let layout = DockedLayout.window(existing).inserting(dragged, at: .right)
+        #expect(DockedLayout.drop(dragged, at: CGPoint(x: 10, y: 300), display: bounds,
+                                  within: bounds, from: layout)
+                == .dock(.split(horizontal: true, .window(dragged), .window(existing))))
+        #expect(DockedLayout.drop(dragged, at: CGPoint(x: 450, y: 300), display: bounds,
+                                  within: bounds, from: layout) == .float(.window(existing)))
+        #expect(DockedLayout.drop(dragged, at: CGPoint(x: 950, y: 300), display: bounds,
+                                  within: bounds, from: .window(dragged)) == .float(nil))
+    }
 }

@@ -36,4 +36,15 @@ struct WindowDragTests {
                             pointer: CGPoint(x: 280, y: 118)) == .began)
         #expect(drag.update(frame: frame, pointer: CGPoint(x: 280, y: 118)) == .cancelled)
     }
+
+    @Test func nativeTilingOnReleaseDoesNotCancelAnActiveDrag() {
+        let drop = CGPoint(x: 280, y: 118)
+        let resized = frame.offsetBy(dx: 40, dy: 0).insetBy(dx: -10, dy: 0)
+        var drag = WindowDrag(frame: frame, pointer: pointer)
+        #expect(drag.update(frame: resized, pointer: drop, released: true) == nil)
+        #expect(drag.finish() == nil)
+        #expect(drag.update(frame: frame.offsetBy(dx: 40, dy: 0), pointer: drop) == .began)
+        #expect(drag.update(frame: resized, pointer: drop, released: true) == nil)
+        #expect(drag.finish() == .ended)
+    }
 }

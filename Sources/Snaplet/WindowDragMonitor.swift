@@ -21,8 +21,13 @@ struct WindowDrag {
         lastOrigin != nil || hypot(pointer.x - initialPointer.x, pointer.y - initialPointer.y) >= 6
     }
 
-    mutating func update(frame: CGRect?, pointer: CGPoint) -> Update? {
-        guard let frame, frame.size == initialFrame.size else {
+    mutating func update(frame: CGRect?, pointer: CGPoint, released: Bool = false) -> Update? {
+        guard let frame else {
+            return lastOrigin == nil ? nil : .cancelled
+        }
+        guard frame.size == initialFrame.size else {
+            // macOS can resize a window at mouse-up when native edge tiling is enabled.
+            if released { return nil }
             return lastOrigin == nil ? nil : .cancelled
         }
         if let lastOrigin {
@@ -58,6 +63,7 @@ final class WindowDragMonitor {
     private var monitor: Any?
     private var samplingTimer: Timer?
     private var pending: (window: AXUIElement, drag: WindowDrag)?
+    private var isCancelled = false
     private weak var controls: WindowControls?
     private let preview = DockPreview()
 
@@ -85,6 +91,7 @@ final class WindowDragMonitor {
         guard let point = event.cgEvent?.location else { return }
         switch event.type {
         case .leftMouseDown:
+            if isCancelled { restoreCancelledDrag() }
             clearPending()
             guard AXIsProcessTrusted() else {
                 logger.debug("Window drag detection requires Accessibility access")
@@ -111,11 +118,9 @@ final class WindowDragMonitor {
     }
 
     private func samplePointer() {
-        if pending?.drag.finish() != nil,
+        if !isCancelled, pending?.drag.finish() != nil,
            CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(kVK_Escape)) {
-            log(.cancelled)
-            clearPending()
-            return
+            cancelDrag()
         }
         guard let primary = NSScreen.screens.first else {
             clearPending()
@@ -128,20 +133,39 @@ final class WindowDragMonitor {
 
     private func update(at point: CGPoint, released: Bool) {
         guard var current = pending else { return }
+        if isCancelled {
+            if released {
+                restoreCancelledDrag()
+                clearPending()
+            }
+            return
+        }
         guard current.drag.shouldSample(at: point) else {
             if released { clearPending() }
             return
         }
         let frame = WindowControls.frame(of: current.window)
-        let change = current.drag.update(frame: frame, pointer: point)
-        if let change { log(change) }
-        if change == .cancelled || frame?.size != current.drag.initialFrame.size {
-            clearPending()
-        } else if released {
+        let change = current.drag.update(frame: frame, pointer: point, released: released)
+        if change == .cancelled {
+            cancelDrag()
+            if released {
+                restoreCancelledDrag()
+                clearPending()
+            }
+            return
+        }
+        if let change {
+            log(change)
+            if change == .began { controls?.prepareWindowDrag() }
+        }
+        if released {
             clearPending()
             if let end = current.drag.finish() {
                 log(end)
+                controls?.finishDrag(of: current.window, from: current.drag.initialFrame, at: point)
             }
+        } else if frame?.size != current.drag.initialFrame.size {
+            clearPending()
         } else {
             pending = current
             if current.drag.finish() != nil {
@@ -152,9 +176,21 @@ final class WindowDragMonitor {
 
     private func clearPending() {
         pending = nil
+        isCancelled = false
         samplingTimer?.invalidate()
         samplingTimer = nil
         preview.show(nil)
+    }
+
+    private func cancelDrag() {
+        isCancelled = true
+        log(.cancelled)
+        preview.show(nil)
+    }
+
+    private func restoreCancelledDrag() {
+        guard let pending else { return }
+        controls?.restoreDockedDrag(of: pending.window, to: pending.drag.initialFrame)
     }
 
     private func window(at point: CGPoint) -> AXUIElement? {
