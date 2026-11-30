@@ -21,8 +21,6 @@ Look for the overlapping rectangles icon in the menu bar near the clock. The app
 
 Click the menu bar icon to open the window palette. Its tiles fill, halve, quarter, center, move between displays, toggle full screen (where supported), or revert the selected window. Hover a tile to see its label.
 
-With Accessibility access enabled, hovering a standard window’s green button also opens a palette for that window. Move into the palette to choose an action, or move away to dismiss it. **Manage Layouts…** includes a toggle and delay setting for this behavior.
-
 Choose **Manage Layouts…** to open the layout manager. Arrange your windows, enter a name such as **Laptop** or **Development**, then save. To replace a preset, arrange your windows and click **Update** beside that preset in the manager. This keeps its name and replaces its saved windows and positions. If no eligible windows can be captured, the existing preset is kept. Restore a saved layout directly from the menu bar. Closing the layout manager leaves the app running; use **Quit Snaplet** from its menu to exit.
 
 Use **Accessibility Settings** in the layout manager to grant Snaplet access to move and resize other apps' windows. Saved layouts are stored in `~/Library/Application Support/Snaplet/layouts.json`.
@@ -35,13 +33,13 @@ Apps must already be open. Layouts save absolute window positions; adapting them
 
 Snaplet is under active development and uses supported Apple APIs.
 
-The app builds successfully, and all nine geometry and preset-persistence tests pass. Accessibility access is enabled for the current bundle identifier, and both existing presets were verified after the data-folder migration. Live window-control and hover interaction still require verification. Local builds use **Snaplet**. Its private key stays in your login Keychain. The ignored `.local/signing.json` stores only public certificate identification and the Keychain path; keep it across clean builds.
+The app builds successfully, and all nine geometry and preset-persistence tests pass. Accessibility access is enabled for the current bundle identifier, and both existing presets were verified after the data-folder migration. Live window control still requires verification. Local builds use **Snaplet**. Its private key stays in your login Keychain. The ignored `.local/signing.json` stores only public certificate identification and the Keychain path. Keep it across clean builds.
 
 The app's signing requirement pins its bundle identifier and this specific certificate. Changing either requires approving window-control access once. Subsequent builds reuse both identifiers. A missing identity stops the build with an error.
 
 `SNAPLET_SIGNING_IDENTITY` is an explicit override. Setting it to `-` creates a temporary signature that can require renewed permission.
 
-Palette limitations: only the green-button trigger is implemented so far; custom palette editing, alternate modifiers, and cross-display gestures remain pending. macOS can show its own green-button menu as well; we do not use private hooks to suppress it. Full-screen actions work only when the target app publishes the supported Accessibility full-screen button. Palette placement actions can be constrained by the target app's minimum size.
+Full-screen actions work when the target app publishes the supported Accessibility full-screen button. Palette placement actions can be constrained by the target app's minimum size.
 
 Run the geometry checks with `swift test`. These checks do not move any of your windows.
 

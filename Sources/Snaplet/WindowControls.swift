@@ -51,7 +51,7 @@ final class WindowControls {
         select(window: window, appName: app.localizedName ?? "Window")
     }
 
-    func select(window: AXUIElement, appName: String) {
+    private func select(window: AXUIElement, appName: String) {
         target = window
         hasTarget = true
         targetName = appName

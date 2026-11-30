@@ -114,21 +114,3 @@ struct MenuPalette: View {
         .onAppear { controls.selectFrontmostWindow() }
     }
 }
-
-struct HoverPalette: View {
-    let controls: WindowControls
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(controls.targetName).font(.caption.weight(.medium)).lineLimit(1)
-            WindowActionGrid(controls: controls)
-            if !controls.status.isEmpty {
-                Text(controls.status).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
-            }
-        }
-        .padding(10)
-        .frame(width: 280, height: 200, alignment: .topLeading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.quaternary))
-    }
-}

@@ -5,13 +5,9 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let store = PresetStore()
     let controls = WindowControls()
-    private var hover: PaletteHoverController?
     private var manager: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let hover = PaletteHoverController(controls: controls)
-        self.hover = hover
-        hover.start()
         if !controls.hasAccessibility { showManager() }
     }
 
@@ -32,10 +28,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         showManager()
         return true
-    }
-
-    func applicationWillTerminate(_ notification: Notification) {
-        hover?.stop()
     }
 }
 

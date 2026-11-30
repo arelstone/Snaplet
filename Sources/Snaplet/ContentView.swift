@@ -6,8 +6,6 @@ struct ContentView: View {
     @Bindable var store: PresetStore
     let controls: WindowControls
     @State private var name = ""
-    @AppStorage("paletteHoverEnabled") private var paletteHoverEnabled = true
-    @AppStorage("paletteHoverDelay") private var paletteHoverDelay = 0.45
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -25,18 +23,6 @@ struct ContentView: View {
                   systemImage: controls.hasAccessibility ? "checkmark.shield" : "lock.shield")
                 .font(.callout)
                 .foregroundStyle(controls.hasAccessibility ? Color.green : Color.secondary)
-            GroupBox("Popup Palette") {
-                VStack(alignment: .leading, spacing: 8) {
-                    Toggle("Show palette when hovering over a window’s green button", isOn: $paletteHoverEnabled)
-                    HStack {
-                        Text("Hover delay")
-                        Slider(value: $paletteHoverDelay, in: 0.15...1.5, step: 0.05)
-                            .accessibilityLabel("Palette hover delay")
-                        Text("\(paletteHoverDelay, specifier: "%.2f") s").monospacedDigit().frame(width: 55)
-                    }.disabled(!paletteHoverEnabled)
-                    Text("macOS may also show its own window menu.").font(.caption).foregroundStyle(.secondary)
-                }.padding(4)
-            }
             HStack {
                 TextField("Layout name, e.g. Development", text: $name)
                     .textFieldStyle(.roundedBorder)
