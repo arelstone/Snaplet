@@ -8,16 +8,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let controls = WindowControls()
     private let windowDragMonitor = WindowDragMonitor()
     private lazy var dividerPanels = DockDividerPanels(controls: controls)
+    private let overviewPanel = LayoutOverviewPanel()
+    private lazy var overviewShortcut = OverviewShortcut { [weak self] in self?.toggleOverview() }
     private var manager: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         windowDragMonitor.start(controls: controls)
         observeDividers()
+        overviewShortcut.start()
         if !controls.hasAccessibility { showManager() }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         windowDragMonitor.stop()
+        overviewShortcut.stop()
+        overviewPanel.close()
         dividerPanels.show([])
         controls.floatAllWindows()
     }
@@ -31,6 +36,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             dividerPanels.show(controls.activeDividers)
         } onChange: { [weak self] in
             Task { @MainActor in self?.observeDividers() }
+        }
+    }
+
+    func toggleOverview() {
+        if overviewPanel.isVisible {
+            overviewPanel.close()
+        } else if let screen = NSScreen.screens.first {
+            let bounds = WindowGeometry.flip(screen.visibleFrame, primaryScreenHeight: screen.frame.height)
+            overviewPanel.show(controls.layoutOverview(in: bounds), on: screen)
         }
     }
 
@@ -60,7 +74,8 @@ struct SnapletApp: App {
 
     var body: some Scene {
         MenuBarExtra("Snaplet", systemImage: "rectangle.3.group") {
-            MenuPalette(store: delegate.store, controls: delegate.controls, showManager: delegate.showManager)
+            MenuPalette(store: delegate.store, controls: delegate.controls,
+                        showOverview: delegate.toggleOverview, showManager: delegate.showManager)
         }
         .menuBarExtraStyle(.window)
 

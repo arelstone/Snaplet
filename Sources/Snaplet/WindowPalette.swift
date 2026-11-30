@@ -57,6 +57,7 @@ private struct WindowActionIcon: View {
 struct MenuPalette: View {
     let store: PresetStore
     let controls: WindowControls
+    let showOverview: () -> Void
     let showManager: () -> Void
 
     var body: some View {
@@ -87,6 +88,14 @@ struct MenuPalette: View {
                     Button("Float All") { controls.floatAllWindows() }
                         .disabled(!controls.hasAccessibility)
                 }
+            }
+            Button(action: showOverview) {
+                HStack {
+                    Label("Layout Overview", systemImage: "rectangle.3.group")
+                    Spacer()
+                    Text("⌃⌥Space").foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
             }
 
             if !controls.hasAccessibility {

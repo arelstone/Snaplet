@@ -27,6 +27,8 @@ Drag a window by its title bar near a main display edge or the edge of another w
 
 Drag the divider between tiled windows to resize its two sides. Tiles in other splits keep their positions. If an app refuses a smaller size, Snaplet keeps the last accepted layout.
 
+Press **Control–Option–Space** or choose **Layout Overview** from the menu bar to see a map of the tiled windows on the main display. Click a tile to select it. Press Escape, use the window’s close button, or press the shortcut again to return to your workspace.
+
 Choose **Manage Layouts…** to open the layout manager. Arrange your windows, enter a name such as **Laptop** or **Development**, then save. To replace a preset, arrange your windows and click **Update** beside that preset in the manager. This keeps its name and replaces its saved windows and positions. If no eligible windows can be captured, the existing preset is kept. Restore a saved layout directly from the menu bar. Closing the layout manager leaves the app running; use **Quit Snaplet** from its menu to exit.
 
 Use **Accessibility Settings** in the layout manager to grant Snaplet access to move and resize other apps' windows. Saved layouts are stored in `~/Library/Application Support/Snaplet/layouts.json`.

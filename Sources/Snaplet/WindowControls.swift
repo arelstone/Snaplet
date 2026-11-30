@@ -325,6 +325,20 @@ final class WindowControls {
         return dockedLayout.dividers(in: bounds)
     }
 
+    func layoutOverview(in bounds: CGRect) -> LayoutOverview {
+        let elements = Dictionary(uniqueKeysWithValues: dockedWindows.map { ($0.id, $0.element) })
+        let tiles = (dockedLayout?.placements(in: bounds) ?? []).compactMap { placement -> LayoutOverview.Tile? in
+            guard let element = elements[placement.id], Self.frame(of: element) != nil else { return nil }
+            var pid: pid_t = 0
+            guard AXUIElementGetPid(element, &pid) == .success else { return nil }
+            let app = NSRunningApplication(processIdentifier: pid)
+            let title = (Self.attribute(element, kAXTitleAttribute) as? String).flatMap { $0.isEmpty ? nil : $0 }
+            return LayoutOverview.Tile(id: placement.id, frame: placement.frame, appName: app?.localizedName ?? "Window",
+                                       title: title, icon: app?.icon)
+        }
+        return LayoutOverview(bounds: bounds, tiles: tiles)
+    }
+
     func resizeDivider(at path: [DockedLayout.Branch], to point: CGPoint) {
         guard AXIsProcessTrusted(), let layout = dockedLayout, let primary = NSScreen.screens.first else { return }
         let bounds = WindowGeometry.flip(primary.visibleFrame, primaryScreenHeight: primary.frame.height)
