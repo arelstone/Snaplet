@@ -69,6 +69,7 @@ struct MenuPalette: View {
             }
             Text(controls.targetName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             WindowActionGrid(controls: controls)
+                .disabled(controls.isWorkspaceFocused)
             HStack {
                 if controls.targetIsDocked {
                     Button("Float Window", action: controls.floatTargetWindow)
@@ -89,6 +90,7 @@ struct MenuPalette: View {
                         .disabled(!controls.hasAccessibility)
                 }
             }
+            .disabled(controls.isWorkspaceFocused)
             Button(action: showOverview) {
                 HStack {
                     Label("Layout Overview", systemImage: "rectangle.3.group")
@@ -98,7 +100,7 @@ struct MenuPalette: View {
                 .frame(maxWidth: .infinity)
             }
             if controls.isWorkspaceFocused {
-                Button("Return to Layout") { controls.returnToLayout() }
+                Button("Return to Layout") { Task { await controls.restoreWorkspace() } }
             }
 
             if !controls.hasAccessibility {
@@ -130,6 +132,7 @@ struct MenuPalette: View {
                                     Text("\(layout.windows.count)").foregroundStyle(.secondary)
                                 }.frame(maxWidth: .infinity, alignment: .leading)
                             }.buttonStyle(.bordered)
+                                .disabled(controls.isWorkspaceFocused)
                         }
                     }
                 }

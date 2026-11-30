@@ -40,7 +40,7 @@ final class LayoutOverviewPanel {
     var isVisible: Bool { panel?.isVisible == true }
 
     func show(_ overview: LayoutOverview, on screen: NSScreen,
-              focus: @escaping (WorkspaceFocusTarget) -> String? = { _ in nil }) {
+              focus: @escaping @MainActor (WorkspaceFocusTarget) async -> String? = { _ in nil }) {
         let visible = screen.visibleFrame
         let size = CGSize(width: min(1000, visible.width * 0.86), height: min(700, visible.height * 0.83))
         let rect = CGRect(x: visible.midX - size.width / 2, y: visible.midY - size.height / 2,
@@ -74,9 +74,10 @@ private final class OverviewWindow: NSPanel {
 
 private struct OverviewMap: View {
     let overview: LayoutOverview
-    let focus: (WorkspaceFocusTarget) -> String?
+    let focus: @MainActor (WorkspaceFocusTarget) async -> String?
     @State private var selection: UUID?
     @State private var error: String?
+    @State private var isTransitioning = false
 
     var body: some View {
         VStack(spacing: 12) {
@@ -87,23 +88,33 @@ private struct OverviewMap: View {
             }
             HStack {
                 if overview.isFocused {
-                    Button("Return to Layout") { error = focus(.layout) }
+                    Button("Return to Layout") { perform(.layout) }
                 }
-                Button("Show Desktop") { error = focus(.desktop) }
+                Button("Show Desktop") { perform(.desktop) }
                 Spacer()
                 Button("Focus Split") {
-                    if let selection { error = focus(.split(selection)) }
+                    if let selection { perform(.split(selection)) }
                 }
                 .disabled(selection == nil || overview.tiles.count < 2)
                 Button("Focus Window") {
-                    if let selection { error = focus(.window(selection)) }
+                    if let selection { perform(.window(selection)) }
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(selection == nil)
             }
+            .disabled(isTransitioning)
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func perform(_ target: WorkspaceFocusTarget) {
+        isTransitioning = true
+        error = nil
+        Task { @MainActor in
+            error = await focus(target)
+            isTransitioning = false
+        }
     }
 
     private var map: some View {

@@ -27,6 +27,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controls.floatAllWindows()
     }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard controls.isWorkspaceFocused else { return .terminateNow }
+        Task { @MainActor in
+            _ = await controls.restoreWorkspace()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
     func applicationDidChangeScreenParameters(_ notification: Notification) {
         dividerPanels.show(controls.activeDividers)
     }
@@ -46,11 +55,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let bounds = WindowGeometry.flip(screen.visibleFrame, primaryScreenHeight: screen.frame.height)
             overviewPanel.show(controls.layoutOverview(in: bounds), on: screen) { [weak self] target in
                 guard let self else { return nil }
+                guard await controls.restoreWorkspace() else { return controls.status }
                 if controls.focusWorkspace(target, in: bounds) {
                     overviewPanel.close()
                     return nil
                 }
-                return controls.status
+                let error = controls.status
+                guard await controls.restoreWorkspace() else { return controls.status }
+                return error
             }
         }
     }

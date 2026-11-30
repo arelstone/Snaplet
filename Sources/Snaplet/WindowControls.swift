@@ -25,6 +25,7 @@ final class WindowControls {
             let wasMinimized: Bool
         }
 
+        let id = UUID()
         let windows: [Window]
         let activeApp: NSRunningApplication?
     }
@@ -43,6 +44,8 @@ final class WindowControls {
     private var visibleDropTargets: [WindowController.VisibleWindow] = []
     private var resolvedDropTarget: (index: Int, window: DockedWindow?)?
     private let dragLogger = Logger(subsystem: "local.snaplet.app", category: "WindowDrag")
+    private let focusLogger = Logger(subsystem: "local.snaplet.app", category: "WorkspaceFocus")
+    @ObservationIgnored private var workspaceRestoration: Task<Bool, Never>?
 
     var hasDockedWindows: Bool { !dockedWindows.isEmpty }
     var isWorkspaceFocused: Bool { focusSnapshot != nil }
@@ -416,7 +419,30 @@ final class WindowControls {
         for window in bindings.reversed() {
             AXUIElementPerformAction(window.window, kAXRaiseAction as CFString)
         }
+        focusLogger.notice("Workspace focus applied")
         return true
+    }
+
+    func restoreWorkspace() async -> Bool {
+        if let workspaceRestoration { return await workspaceRestoration.value }
+        guard let snapshot = focusSnapshot else { return true }
+        let restoration = Task { @MainActor in
+            for _ in 0..<8 {
+                guard focusSnapshot?.id == snapshot.id else { return focusSnapshot == nil }
+                if returnToLayout() { return true }
+                do {
+                    try await Task.sleep(for: .milliseconds(150))
+                } catch {
+                    return false
+                }
+            }
+            focusLogger.error("Workspace restore did not settle")
+            return false
+        }
+        workspaceRestoration = restoration
+        let restored = await restoration.value
+        workspaceRestoration = nil
+        return restored
     }
 
     @discardableResult
@@ -426,11 +452,24 @@ final class WindowControls {
         for original in snapshot.windows {
             let element = original.docked.element
             if Self.isClosed(element) { continue }
-            if !Self.hasFrame(original.frame, on: element), Self.setMinimized(false, on: element) {
-                Self.setFrame(original.frame, on: element)
+            guard let minimized = Self.attribute(element, kAXMinimizedAttribute) as? Bool else {
+                restored = false
+                continue
             }
-            let restoredVisibility = Self.setMinimized(original.wasMinimized, on: element)
-            if !restoredVisibility || !Self.hasFrame(original.frame, on: element) { restored = false }
+            let step = FocusRestoreStep(wasMinimized: original.wasMinimized, isMinimized: minimized,
+                                        frameMatches: Self.hasFrame(original.frame, on: element))
+            switch step {
+            case .reveal:
+                Self.setMinimized(false, on: element)
+                restored = false
+            case .restoreFrame:
+                Self.setFrame(original.frame, on: element)
+                restored = false
+            case .minimize:
+                if !Self.setMinimized(true, on: element) { restored = false }
+            case .complete:
+                break
+            }
         }
         guard restored else {
             status = "Some docked windows could not be restored. Try Return to Layout again."
@@ -439,6 +478,7 @@ final class WindowControls {
         focusSnapshot = nil
         status = "Layout restored."
         snapshot.activeApp?.activate(options: [])
+        focusLogger.notice("Workspace focus restored")
         return true
     }
 
@@ -447,6 +487,7 @@ final class WindowControls {
         return false
     }
 
+    @discardableResult
     private static func setMinimized(_ minimized: Bool, on element: AXUIElement) -> Bool {
         if attribute(element, kAXMinimizedAttribute) as? Bool == minimized { return true }
         let value = minimized ? kCFBooleanTrue : kCFBooleanFalse
