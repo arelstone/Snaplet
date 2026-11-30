@@ -44,7 +44,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             overviewPanel.close()
         } else if let screen = NSScreen.screens.first {
             let bounds = WindowGeometry.flip(screen.visibleFrame, primaryScreenHeight: screen.frame.height)
-            overviewPanel.show(controls.layoutOverview(in: bounds), on: screen)
+            overviewPanel.show(controls.layoutOverview(in: bounds), on: screen) { [weak self] target in
+                guard let self else { return nil }
+                if controls.focusWorkspace(target, in: bounds) {
+                    overviewPanel.close()
+                    return nil
+                }
+                return controls.status
+            }
         }
     }
 

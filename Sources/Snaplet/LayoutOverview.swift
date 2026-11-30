@@ -2,6 +2,13 @@ import AppKit
 import OSLog
 import SwiftUI
 
+enum WorkspaceFocusTarget: Equatable {
+    case window(UUID)
+    case split(UUID)
+    case desktop
+    case layout
+}
+
 struct LayoutOverview {
     struct Tile: Identifiable {
         let id: UUID
@@ -13,6 +20,7 @@ struct LayoutOverview {
 
     let bounds: CGRect
     let tiles: [Tile]
+    var isFocused = false
 
     func mapFrame(_ frame: CGRect, in space: CGSize) -> CGRect {
         guard bounds.width > 0, bounds.height > 0 else { return .zero }
@@ -31,7 +39,8 @@ final class LayoutOverviewPanel {
     private var panel: NSPanel?
     var isVisible: Bool { panel?.isVisible == true }
 
-    func show(_ overview: LayoutOverview, on screen: NSScreen) {
+    func show(_ overview: LayoutOverview, on screen: NSScreen,
+              focus: @escaping (WorkspaceFocusTarget) -> String? = { _ in nil }) {
         let visible = screen.visibleFrame
         let size = CGSize(width: min(1000, visible.width * 0.86), height: min(700, visible.height * 0.83))
         let rect = CGRect(x: visible.midX - size.width / 2, y: visible.midY - size.height / 2,
@@ -46,7 +55,7 @@ final class LayoutOverviewPanel {
         panel.hidesOnDeactivate = false
         panel.level = .modalPanel
         panel.collectionBehavior = [.transient, .ignoresCycle]
-        panel.contentView = NSHostingView(rootView: OverviewMap(overview: overview))
+        panel.contentView = NSHostingView(rootView: OverviewMap(overview: overview, focus: focus))
         panel.setFrame(panel.frameRect(forContentRect: rect), display: true)
         panel.makeKeyAndOrderFront(nil)
         logger.notice("Layout overview opened")
@@ -65,9 +74,39 @@ private final class OverviewWindow: NSPanel {
 
 private struct OverviewMap: View {
     let overview: LayoutOverview
+    let focus: (WorkspaceFocusTarget) -> String?
     @State private var selection: UUID?
+    @State private var error: String?
 
     var body: some View {
+        VStack(spacing: 12) {
+            map
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if let error {
+                Text(error).font(.callout).foregroundStyle(.secondary)
+            }
+            HStack {
+                if overview.isFocused {
+                    Button("Return to Layout") { error = focus(.layout) }
+                }
+                Button("Show Desktop") { error = focus(.desktop) }
+                Spacer()
+                Button("Focus Split") {
+                    if let selection { error = focus(.split(selection)) }
+                }
+                .disabled(selection == nil || overview.tiles.count < 2)
+                Button("Focus Window") {
+                    if let selection { error = focus(.window(selection)) }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(selection == nil)
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var map: some View {
         Group {
             if overview.tiles.isEmpty {
                 ContentUnavailableView("No docked windows", systemImage: "rectangle.3.group",
@@ -92,8 +131,6 @@ private struct OverviewMap: View {
                 }
             }
         }
-        .padding(20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func tileButton(_ tile: LayoutOverview.Tile, size: CGSize) -> some View {
@@ -101,6 +138,7 @@ private struct OverviewMap: View {
         let iconSize = min(34, min(size.width, size.height) * 0.6)
         return Button {
             selection = tile.id
+            error = nil
         } label: {
             VStack(spacing: 5) {
                 Group {

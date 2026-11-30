@@ -18,6 +18,17 @@ final class WindowControls {
         var newAnchor: DockedWindow?
     }
 
+    private struct FocusSnapshot {
+        struct Window {
+            let docked: DockedWindow
+            let frame: CGRect
+            let wasMinimized: Bool
+        }
+
+        let windows: [Window]
+        let activeApp: NSRunningApplication?
+    }
+
     private(set) var hasAccessibility = AXIsProcessTrusted()
     private(set) var targetName = "Select a window in another app"
     private(set) var hasTarget = false
@@ -28,11 +39,13 @@ final class WindowControls {
     private var history: [(window: AXUIElement, frame: CGRect)] = []
     private var dockedLayout: DockedLayout?
     private var dockedWindows: [DockedWindow] = []
+    private var focusSnapshot: FocusSnapshot?
     private var visibleDropTargets: [WindowController.VisibleWindow] = []
     private var resolvedDropTarget: (index: Int, window: DockedWindow?)?
     private let dragLogger = Logger(subsystem: "local.snaplet.app", category: "WindowDrag")
 
     var hasDockedWindows: Bool { !dockedWindows.isEmpty }
+    var isWorkspaceFocused: Bool { focusSnapshot != nil }
     var targetIsDocked: Bool {
         guard let target else { return false }
         return dockedWindows.contains { CFEqual($0.element, target) }
@@ -89,6 +102,7 @@ final class WindowControls {
             status = "Enable Accessibility access in System Settings."
             return
         }
+        guard returnToLayout() else { return }
         guard let window = target, let current = Self.frame(of: window) else {
             hasTarget = false
             status = "The selected window is no longer available."
@@ -148,7 +162,7 @@ final class WindowControls {
 
     func dock(_ edge: DockEdge) {
         refreshPermission()
-        guard hasAccessibility, let target, !targetIsDocked else { return }
+        guard hasAccessibility, returnToLayout(), let target, !targetIsDocked else { return }
         guard let current = Self.frame(of: target),
               Self.attribute(target, kAXSubroleAttribute) as? String == (kAXStandardWindowSubrole as String),
               Self.attribute(target, "AXFullScreen") as? Bool != true,
@@ -184,6 +198,7 @@ final class WindowControls {
     }
 
     func dropPreview(for element: AXUIElement, at point: CGPoint) -> CGRect? {
+        guard !isWorkspaceFocused else { return nil }
         let id = dockedWindows.first { CFEqual($0.element, element) }?.id ?? UUID()
         guard let plan = dropPlan(for: id, excluding: element, at: point),
               case let .dock(layout) = plan.drop else { return nil }
@@ -226,7 +241,7 @@ final class WindowControls {
     }
 
     func finishDrag(of element: AXUIElement, from initialFrame: CGRect, at point: CGPoint) {
-        guard AXIsProcessTrusted(), let current = Self.frame(of: element) else { return }
+        guard !isWorkspaceFocused, AXIsProcessTrusted(), let current = Self.frame(of: element) else { return }
         removeClosedDockedWindows()
         let existing = dockedWindows.first { CFEqual($0.element, element) }
         let dragged = existing ?? DockedWindow(element: element, floatingFrame: initialFrame)
@@ -316,7 +331,7 @@ final class WindowControls {
     }
 
     var activeDividers: [DockedLayout.Divider] {
-        guard hasAccessibility, let dockedLayout, let primary = NSScreen.screens.first,
+        guard !isWorkspaceFocused, hasAccessibility, let dockedLayout, let primary = NSScreen.screens.first,
               let frontmost = lastApplication, dockedWindows.contains(where: { window in
                   var pid: pid_t = 0
                   return AXUIElementGetPid(window.element, &pid) == .success && pid == frontmost.processIdentifier
@@ -336,11 +351,113 @@ final class WindowControls {
             return LayoutOverview.Tile(id: placement.id, frame: placement.frame, appName: app?.localizedName ?? "Window",
                                        title: title, icon: app?.icon)
         }
-        return LayoutOverview(bounds: bounds, tiles: tiles)
+        return LayoutOverview(bounds: bounds, tiles: tiles, isFocused: isWorkspaceFocused)
+    }
+
+    func focusWorkspace(_ target: WorkspaceFocusTarget, in bounds: CGRect) -> Bool {
+        guard returnToLayout() else { return false }
+        if target == .layout || (target == .desktop && !hasDockedWindows) { return true }
+        refreshPermission()
+        guard hasAccessibility else {
+            status = "Enable Accessibility access to focus windows."
+            return false
+        }
+        removeClosedDockedWindows()
+        guard let dockedLayout else { return target == .desktop }
+        let focusedLayout: DockedLayout?
+        switch target {
+        case let .window(id):
+            guard dockedWindows.contains(where: { $0.id == id }) else {
+                status = "That window is no longer docked."
+                return false
+            }
+            focusedLayout = .window(id)
+        case let .split(id):
+            guard let split = dockedLayout.enclosingSplit(for: id) else {
+                status = "That window has no enclosing split."
+                return false
+            }
+            focusedLayout = split
+        case .desktop:
+            focusedLayout = nil
+        case .layout:
+            return true
+        }
+
+        var snapshot: [FocusSnapshot.Window] = []
+        for window in dockedWindows {
+            guard let frame = Self.frame(of: window.element),
+                  let minimized = Self.attribute(window.element, kAXMinimizedAttribute) as? Bool else {
+                status = "Could not read the current state of a docked window."
+                return false
+            }
+            snapshot.append(FocusSnapshot.Window(docked: window, frame: frame, wasMinimized: minimized))
+        }
+        let focusedIDs = Set((focusedLayout?.placements(in: bounds) ?? []).map(\.id))
+        let bindings = placements(for: focusedLayout, windows: dockedWindows, within: bounds)
+        guard bindings.count == focusedIDs.count else {
+            status = "Some windows in that split are no longer docked."
+            return false
+        }
+        focusSnapshot = FocusSnapshot(windows: snapshot, activeApp: lastApplication)
+        for window in snapshot {
+            guard Self.setMinimized(!focusedIDs.contains(window.docked.id), on: window.docked.element) else {
+                return rollbackFocus("A docked window could not change its visibility.")
+            }
+        }
+        guard applyPlacements(bindings) else { return rollbackFocus(status) }
+
+        if let first = bindings.first {
+            var pid: pid_t = 0
+            if AXUIElementGetPid(first.window, &pid) == .success {
+                NSRunningApplication(processIdentifier: pid)?.activate(options: [])
+            }
+        }
+        for window in bindings.reversed() {
+            AXUIElementPerformAction(window.window, kAXRaiseAction as CFString)
+        }
+        return true
+    }
+
+    @discardableResult
+    func returnToLayout() -> Bool {
+        guard let snapshot = focusSnapshot else { return true }
+        var restored = true
+        for original in snapshot.windows {
+            let element = original.docked.element
+            if Self.isClosed(element) { continue }
+            if !Self.hasFrame(original.frame, on: element), Self.setMinimized(false, on: element) {
+                Self.setFrame(original.frame, on: element)
+            }
+            let restoredVisibility = Self.setMinimized(original.wasMinimized, on: element)
+            if !restoredVisibility || !Self.hasFrame(original.frame, on: element) { restored = false }
+        }
+        guard restored else {
+            status = "Some docked windows could not be restored. Try Return to Layout again."
+            return false
+        }
+        focusSnapshot = nil
+        status = "Layout restored."
+        snapshot.activeApp?.activate(options: [])
+        return true
+    }
+
+    private func rollbackFocus(_ message: String) -> Bool {
+        if returnToLayout() { status = message }
+        return false
+    }
+
+    private static func setMinimized(_ minimized: Bool, on element: AXUIElement) -> Bool {
+        if attribute(element, kAXMinimizedAttribute) as? Bool == minimized { return true }
+        let value = minimized ? kCFBooleanTrue : kCFBooleanFalse
+        guard let value,
+              AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, value) == .success else { return false }
+        return attribute(element, kAXMinimizedAttribute) as? Bool == minimized
     }
 
     func resizeDivider(at path: [DockedLayout.Branch], to point: CGPoint) {
-        guard AXIsProcessTrusted(), let layout = dockedLayout, let primary = NSScreen.screens.first else { return }
+        guard !isWorkspaceFocused, AXIsProcessTrusted(), let layout = dockedLayout,
+              let primary = NSScreen.screens.first else { return }
         let bounds = WindowGeometry.flip(primary.visibleFrame, primaryScreenHeight: primary.frame.height)
         let next = layout.resizingDivider(at: path[...], to: point, within: bounds)
         guard next != layout else { return }
@@ -354,7 +471,7 @@ final class WindowControls {
 
     func floatTargetWindow() {
         refreshPermission()
-        guard hasAccessibility, let target else { return }
+        guard hasAccessibility, returnToLayout(), let target else { return }
         removeClosedDockedWindows()
         guard let window = dockedWindows.first(where: { CFEqual($0.element, target) }) else { return }
         let nextWindows = dockedWindows.filter { $0.id != window.id }
@@ -370,6 +487,7 @@ final class WindowControls {
 
     @discardableResult
     func floatAllWindows() -> Bool {
+        guard returnToLayout() else { return false }
         guard hasDockedWindows else { return true }
         refreshPermission()
         guard hasAccessibility else {
@@ -385,15 +503,17 @@ final class WindowControls {
     }
 
     private func removeClosedDockedWindows() {
-        let closed = dockedWindows.filter { window in
-            var value: CFTypeRef?
-            return AXUIElementCopyAttributeValue(window.element, kAXRoleAttribute as CFString, &value) == .invalidUIElement
-        }
+        let closed = dockedWindows.filter { Self.isClosed($0.element) }
         let ids = Set(closed.map(\.id))
         dockedWindows.removeAll { ids.contains($0.id) }
         for window in closed {
             dockedLayout = dockedLayout?.removing(window.id)
         }
+    }
+
+    private static func isClosed(_ element: AXUIElement) -> Bool {
+        var value: CFTypeRef?
+        return AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &value) == .invalidUIElement
     }
 
     private func placements(for layout: DockedLayout?, windows: [DockedWindow], within bounds: CGRect)

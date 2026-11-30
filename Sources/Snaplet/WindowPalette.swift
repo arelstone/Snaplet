@@ -97,6 +97,9 @@ struct MenuPalette: View {
                 }
                 .frame(maxWidth: .infinity)
             }
+            if controls.isWorkspaceFocused {
+                Button("Return to Layout") { controls.returnToLayout() }
+            }
 
             if !controls.hasAccessibility {
                 Button("Enable Accessibility Access…", action: WindowControls.openAccessibilitySettings)

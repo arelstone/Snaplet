@@ -48,6 +48,12 @@ indirect enum DockedLayout: Equatable {
         inserting(.window(id), beside: anchor, at: edge)
     }
 
+    func enclosingSplit(for id: UUID) -> Self? {
+        guard case let .split(_, _, first, second) = self else { return nil }
+        if first == .window(id) || second == .window(id) { return self }
+        return first.enclosingSplit(for: id) ?? second.enclosingSplit(for: id)
+    }
+
     private func inserting(_ inserted: Self, beside anchor: UUID, at edge: DockEdge) -> Self {
         switch self {
         case let .window(current) where current == anchor:

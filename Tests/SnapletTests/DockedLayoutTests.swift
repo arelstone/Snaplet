@@ -3,6 +3,25 @@ import Testing
 @testable import Snaplet
 
 struct DockedLayoutTests {
+    @Test func focusingANestedSplitProjectsOnlyItsWindowsOntoTheDisplay() throws {
+        let left = UUID()
+        let upper = UUID()
+        let lower = UUID()
+        let bounds = CGRect(x: 0, y: 25, width: 900, height: 600)
+        let detail = DockedLayout.split(horizontal: false, ratio: 0.6, .window(upper), .window(lower))
+        let layout = DockedLayout.split(horizontal: true, .window(left), detail)
+        let group = try #require(layout.enclosingSplit(for: lower))
+
+        #expect(group.placements(in: bounds).map(\.id) == [upper, lower])
+        #expect(group.placements(in: bounds).map(\.frame) == [
+            CGRect(x: 0, y: 25, width: 900, height: 360),
+            CGRect(x: 0, y: 385, width: 900, height: 240)
+        ])
+        #expect(layout.placements(in: bounds).first?.frame == CGRect(x: 0, y: 25, width: 450, height: 600))
+        #expect(layout.enclosingSplit(for: left) == layout)
+        #expect(layout.enclosingSplit(for: UUID()) == nil)
+    }
+
     @Test(arguments: DockEdge.allCases)
     func insertAtEachEdge(_ edge: DockEdge) {
         let anchor = UUID()

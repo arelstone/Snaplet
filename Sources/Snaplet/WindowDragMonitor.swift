@@ -103,6 +103,7 @@ final class WindowDragMonitor {
         case .leftMouseDown:
             if isCancelled { restoreCancelledDrag() }
             clearPending()
+            guard controls?.isWorkspaceFocused != true else { return }
             guard AXIsProcessTrusted() else {
                 logger.debug("Window drag detection requires Accessibility access")
                 return
