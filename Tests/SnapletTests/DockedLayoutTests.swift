@@ -114,4 +114,35 @@ struct DockedLayoutTests {
         #expect(DockedLayout.drop(dragged, at: CGPoint(x: 950, y: 300), display: bounds,
                                   within: bounds, from: .window(dragged)) == .float(nil))
     }
+
+    @Test func movingANestedDividerLeavesTheOtherBranchInPlace() throws {
+        let left = UUID()
+        let upper = UUID()
+        let lower = UUID()
+        let bounds = CGRect(x: 0, y: 0, width: 900, height: 600)
+        let layout = DockedLayout.window(left)
+            .inserting(upper, at: .right)
+            .inserting(lower, beside: upper, at: .bottom)
+        let divider = try #require(layout.dividers(in: bounds).first { $0.path == [.second] })
+        #expect(divider.frame == CGRect(x: 450, y: 300, width: 450, height: 0))
+        let next = layout.resizingDivider(at: divider.path[...], to: CGPoint(x: 500, y: 410), within: bounds)
+        #expect(next.placements(in: bounds).map(\.frame) == [
+            CGRect(x: 0, y: 0, width: 450, height: 600),
+            CGRect(x: 450, y: 0, width: 450, height: 410),
+            CGRect(x: 450, y: 410, width: 450, height: 190)
+        ])
+    }
+
+    @Test func resizedBoundsRespectTheMinimumSizeOfNestedTiles() {
+        let bounds = CGRect(x: 0, y: 0, width: 900, height: 600)
+        let first = UUID()
+        let second = UUID()
+        let last = UUID()
+        let narrowBranch = DockedLayout.split(horizontal: true, ratio: 0.25, .window(first), .window(second))
+        let layout = DockedLayout.split(horizontal: true, narrowBranch, .window(last))
+        let next = layout.resizingDivider(at: [], to: CGPoint(x: 50, y: 0), within: bounds)
+        #expect(next.placements(in: bounds).map(\.frame.width) == [80, 240, 580])
+        let opposite = next.resizingDivider(at: [], to: CGPoint(x: 899, y: 0), within: bounds)
+        #expect(opposite.placements(in: bounds).map(\.frame.width) == [205, 615, 80])
+    }
 }

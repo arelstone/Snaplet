@@ -1,4 +1,5 @@
 import AppKit
+import Observation
 import SwiftUI
 
 @MainActor
@@ -6,16 +7,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let store = PresetStore()
     let controls = WindowControls()
     private let windowDragMonitor = WindowDragMonitor()
+    private lazy var dividerPanels = DockDividerPanels(controls: controls)
     private var manager: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         windowDragMonitor.start(controls: controls)
+        observeDividers()
         if !controls.hasAccessibility { showManager() }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         windowDragMonitor.stop()
+        dividerPanels.show([])
         controls.floatAllWindows()
+    }
+
+    func applicationDidChangeScreenParameters(_ notification: Notification) {
+        dividerPanels.show(controls.activeDividers)
+    }
+
+    private func observeDividers() {
+        withObservationTracking {
+            dividerPanels.show(controls.activeDividers)
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.observeDividers() }
+        }
     }
 
     func showManager() {

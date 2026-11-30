@@ -244,6 +244,29 @@ final class WindowControls {
         return (drop, bounds)
     }
 
+    var activeDividers: [DockedLayout.Divider] {
+        guard hasAccessibility, let dockedLayout, let primary = NSScreen.screens.first,
+              let frontmost = lastApplication, dockedWindows.contains(where: { window in
+                  var pid: pid_t = 0
+                  return AXUIElementGetPid(window.element, &pid) == .success && pid == frontmost.processIdentifier
+              }) else { return [] }
+        let bounds = WindowGeometry.flip(primary.visibleFrame, primaryScreenHeight: primary.frame.height)
+        return dockedLayout.dividers(in: bounds)
+    }
+
+    func resizeDivider(at path: [DockedLayout.Branch], to point: CGPoint) {
+        guard AXIsProcessTrusted(), let layout = dockedLayout, let primary = NSScreen.screens.first else { return }
+        let bounds = WindowGeometry.flip(primary.visibleFrame, primaryScreenHeight: primary.frame.height)
+        let next = layout.resizingDivider(at: path[...], to: point, within: bounds)
+        guard next != layout else { return }
+
+        let oldFrames = Dictionary(uniqueKeysWithValues: layout.placements(in: bounds).map { ($0.id, $0.frame) })
+        let changed = Set(next.placements(in: bounds).filter { oldFrames[$0.id] != $0.frame }.map(\.id))
+        let affected = dockedWindows.filter { changed.contains($0.id) }
+        guard !affected.isEmpty, applyPlacements(placements(for: next, windows: affected, within: bounds)) else { return }
+        dockedLayout = next
+    }
+
     func floatTargetWindow() {
         refreshPermission()
         guard hasAccessibility, let target else { return }
