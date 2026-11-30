@@ -17,6 +17,12 @@ enum DockEdge: String, CaseIterable, Identifiable {
         ]
         return distances.filter { $0.distance <= distance }.min { $0.distance < $1.distance }?.edge
     }
+
+    static func floatingTarget(at point: CGPoint, in frame: CGRect) -> Self? {
+        let distance = min(26, min(frame.width, frame.height) / 4)
+        guard frame.insetBy(dx: -distance, dy: -distance).contains(point) else { return nil }
+        return nearest(to: point, in: frame, within: distance)
+    }
 }
 
 indirect enum DockedLayout: Equatable {
@@ -39,24 +45,42 @@ indirect enum DockedLayout: Equatable {
     case split(horizontal: Bool, ratio: CGFloat = 0.5, DockedLayout, DockedLayout)
 
     func inserting(_ id: UUID, beside anchor: UUID, at edge: DockEdge) -> Self {
+        inserting(.window(id), beside: anchor, at: edge)
+    }
+
+    private func inserting(_ inserted: Self, beside anchor: UUID, at edge: DockEdge) -> Self {
         switch self {
         case let .window(current) where current == anchor:
-            inserting(id, at: edge)
+            inserting(inserted, at: edge)
         case .window:
             self
         case let .split(horizontal, ratio, first, second):
-            .split(horizontal: horizontal, ratio: ratio, first.inserting(id, beside: anchor, at: edge),
-                   second.inserting(id, beside: anchor, at: edge))
+            .split(horizontal: horizontal, ratio: ratio, first.inserting(inserted, beside: anchor, at: edge),
+                   second.inserting(inserted, beside: anchor, at: edge))
         }
     }
 
     func inserting(_ id: UUID, at edge: DockEdge) -> Self {
+        inserting(.window(id), at: edge)
+    }
+
+    private func inserting(_ inserted: Self, at edge: DockEdge) -> Self {
         switch edge {
-        case .left: .split(horizontal: true, .window(id), self)
-        case .right: .split(horizontal: true, self, .window(id))
-        case .top: .split(horizontal: false, .window(id), self)
-        case .bottom: .split(horizontal: false, self, .window(id))
+        case .left: .split(horizontal: true, inserted, self)
+        case .right: .split(horizontal: true, self, inserted)
+        case .top: .split(horizontal: false, inserted, self)
+        case .bottom: .split(horizontal: false, self, inserted)
         }
+    }
+
+    static func dockingPair(_ dragged: UUID, with anchor: UUID, at edge: DockEdge,
+                            near point: CGPoint, within bounds: CGRect, from layout: Self?) -> Self {
+        let pair = Self.window(anchor).inserting(dragged, at: edge)
+        guard let remaining = layout?.removing(dragged) else { return pair }
+        if let tile = remaining.placements(in: bounds).first(where: { $0.frame.contains(point) }) {
+            return remaining.inserting(pair, beside: tile.id, at: edge)
+        }
+        return remaining.inserting(pair, at: edge)
     }
 
     static func layoutForDrop(_ id: UUID, at point: CGPoint, display: CGRect,

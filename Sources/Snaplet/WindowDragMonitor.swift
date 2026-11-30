@@ -166,14 +166,17 @@ final class WindowDragMonitor {
         }
         if let change {
             log(change)
-            if change == .began { controls?.prepareWindowDrag() }
+            if change == .began, let frame {
+                controls?.prepareWindowDrag(of: current.window, frame: frame, initialFrame: current.drag.initialFrame)
+            }
         }
         if released {
-            clearPending()
+            preview.show(nil)
             if let end = current.drag.finish() {
                 log(end)
                 controls?.finishDrag(of: current.window, from: current.drag.initialFrame, at: point)
             }
+            clearPending()
         } else if !current.drag.isTracking(frame) {
             clearPending()
         } else {
@@ -197,6 +200,7 @@ final class WindowDragMonitor {
         samplingTimer?.invalidate()
         samplingTimer = nil
         preview.show(nil)
+        controls?.clearWindowDragTargets()
     }
 
     private func cancelDrag() {

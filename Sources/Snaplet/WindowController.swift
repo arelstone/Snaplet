@@ -3,6 +3,31 @@ import ApplicationServices
 
 @MainActor
 enum WindowController {
+    struct VisibleWindow {
+        let owner: pid_t
+        let frame: CGRect
+    }
+
+    static func visibleWindows() -> [VisibleWindow] {
+        let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+        let entries = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
+        return entries.compactMap { entry in
+            guard entry[kCGWindowLayer as String] as? Int == 0,
+                  let owner = entry[kCGWindowOwnerPID as String] as? pid_t,
+                  owner != ProcessInfo.processInfo.processIdentifier,
+                  let bounds = entry[kCGWindowBounds as String] as? [String: Any],
+                  let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary),
+                  frame.width > 80, frame.height > 60 else { return nil }
+            return VisibleWindow(owner: owner, frame: frame)
+        }
+    }
+
+    static func accessibilityWindows(for owner: pid_t) -> [AXUIElement] {
+        let root = AXUIElementCreateApplication(owner)
+        AXUIElementSetMessagingTimeout(root, 0.1)
+        return WindowControls.attribute(root, kAXWindowsAttribute) as? [AXUIElement] ?? []
+    }
+
     static func capture() -> [SavedWindow] {
         guard AXIsProcessTrusted() else { return [] }
         return NSWorkspace.shared.runningApplications

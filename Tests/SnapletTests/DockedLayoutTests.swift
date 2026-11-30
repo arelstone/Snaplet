@@ -145,4 +145,36 @@ struct DockedLayoutTests {
         let opposite = next.resizingDivider(at: [], to: CGPoint(x: 899, y: 0), within: bounds)
         #expect(opposite.placements(in: bounds).map(\.frame.width) == [205, 615, 80])
     }
+
+    @Test func twoFloatingWindowsCanFormAVerticalSplit() {
+        let dragged = UUID()
+        let anchor = UUID()
+        let frame = CGRect(x: 100, y: 200, width: 400, height: 300)
+        let bounds = CGRect(x: 0, y: 25, width: 900, height: 600)
+        let point = CGPoint(x: 300, y: 190)
+        #expect(DockEdge.floatingTarget(at: point, in: frame) == .top)
+        #expect(DockEdge.floatingTarget(at: CGPoint(x: 300, y: 350), in: frame) == nil)
+        #expect(DockEdge.floatingTarget(at: CGPoint(x: 550, y: 200), in: frame) == nil)
+
+        let layout = DockedLayout.dockingPair(dragged, with: anchor, at: .top,
+                                             near: point, within: bounds, from: nil)
+        #expect(layout.placements(in: bounds).map(\.frame) == [
+            CGRect(x: 0, y: 25, width: 900, height: 300),
+            CGRect(x: 0, y: 325, width: 900, height: 300)
+        ])
+        #expect(layout.placements(in: bounds).map(\.id) == [dragged, anchor])
+    }
+
+    @Test func aFloatingPairKeepsAnUnrelatedExistingTileInPlace() {
+        let first = UUID()
+        let other = UUID()
+        let dragged = UUID()
+        let anchor = UUID()
+        let bounds = CGRect(x: 0, y: 0, width: 1200, height: 800)
+        let current = DockedLayout.window(first).inserting(other, at: .right)
+        let next = DockedLayout.dockingPair(dragged, with: anchor, at: .top,
+                                           near: CGPoint(x: 900, y: 400), within: bounds, from: current)
+        #expect(next.placements(in: bounds).map(\.id) == [first, dragged, anchor, other])
+        #expect(next.placements(in: bounds).first?.frame == CGRect(x: 0, y: 0, width: 600, height: 800))
+    }
 }
