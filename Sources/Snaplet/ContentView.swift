@@ -6,6 +6,7 @@ struct ContentView: View {
     @Bindable var store: PresetStore
     let controls: WindowControls
     @State private var name = ""
+    @State private var restoreError: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -29,7 +30,7 @@ struct ContentView: View {
                     .onSubmit(save)
                 Button("Save Current Layout", action: save).keyboardShortcut(.defaultAction)
             }
-            Text(store.status).font(.callout).foregroundStyle(.secondary)
+            Text(restoreError ?? store.status).font(.callout).foregroundStyle(.secondary)
             if store.layouts.isEmpty {
                 ContentUnavailableView("No layouts saved", systemImage: "rectangle.3.group", description: Text("Arrange your windows, name the layout, then save it here."))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -43,11 +44,24 @@ struct ContentView: View {
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Button("Update") { store.update(layout) }
+                            Button("Update") {
+                                restoreError = nil
+                                store.update(layout)
+                            }
                                 .help("Replace this preset with the current window arrangement")
                                 .accessibilityLabel("Update \(layout.name)")
-                            Button("Restore") { store.restore(layout) }
-                            Button(role: .destructive) { store.delete(layout) } label: { Image(systemName: "trash") }
+                            Button("Restore") {
+                                guard controls.floatAllWindows() else {
+                                    restoreError = controls.status
+                                    return
+                                }
+                                restoreError = nil
+                                store.restore(layout)
+                            }
+                            Button(role: .destructive) {
+                                restoreError = nil
+                                store.delete(layout)
+                            } label: { Image(systemName: "trash") }
                                 .help("Delete layout")
                         }.padding(.vertical, 4)
                     }
@@ -66,6 +80,7 @@ struct ContentView: View {
     private func save() {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+        restoreError = nil
         store.save(name: trimmed)
         name = ""
     }

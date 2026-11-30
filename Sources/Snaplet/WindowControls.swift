@@ -5,6 +5,12 @@ import Observation
 @MainActor
 @Observable
 final class WindowControls {
+    private struct DockedWindow {
+        let id = UUID()
+        let element: AXUIElement
+        let floatingFrame: CGRect
+    }
+
     private(set) var hasAccessibility = AXIsProcessTrusted()
     private(set) var targetName = "Select a window in another app"
     private(set) var hasTarget = false
@@ -13,6 +19,14 @@ final class WindowControls {
     private var lastApplication: NSRunningApplication?
     private var activationObserver: NSObjectProtocol?
     private var history: [(window: AXUIElement, frame: CGRect)] = []
+    private var dockedLayout: DockedLayout?
+    private var dockedWindows: [DockedWindow] = []
+
+    var hasDockedWindows: Bool { !dockedWindows.isEmpty }
+    var targetIsDocked: Bool {
+        guard let target else { return false }
+        return dockedWindows.contains { CFEqual($0.element, target) }
+    }
 
     init() {
         rememberActiveApplication()
@@ -70,6 +84,10 @@ final class WindowControls {
             status = "The selected window is no longer available."
             return
         }
+        guard !targetIsDocked else {
+            status = "Float this window to use individual placement actions."
+            return
+        }
         if action == .fullScreen {
             guard let button = Self.element(window, attribute: kAXFullScreenButtonAttribute),
                   AXUIElementPerformAction(button, kAXPressAction as CFString) == .success else {
@@ -115,9 +133,133 @@ final class WindowControls {
             status = "Could not read the resulting window position."
             return
         }
-        let matches = abs(actual.minX - next.minX) < 3 && abs(actual.minY - next.minY) < 3
-            && abs(actual.width - next.width) < 3 && abs(actual.height - next.height) < 3
-        status = matches ? action.title : "This app limited the requested window size or position."
+        status = Self.matches(actual, next) ? action.title : "This app limited the requested window size or position."
+    }
+
+    func dock(_ edge: DockEdge) {
+        refreshPermission()
+        guard hasAccessibility, let target, !targetIsDocked else { return }
+        guard let current = Self.frame(of: target),
+              Self.attribute(target, kAXSubroleAttribute) as? String == (kAXStandardWindowSubrole as String),
+              Self.attribute(target, "AXFullScreen") as? Bool != true,
+              Self.attribute(target, kAXMinimizedAttribute) as? Bool != true else {
+            status = "Select a standard, visible window to dock."
+            return
+        }
+        let screens = NSScreen.screens
+        guard let primary = screens.first else { return }
+        let bounds = WindowGeometry.flip(primary.visibleFrame, primaryScreenHeight: primary.frame.height)
+        let primaryOverlap = Self.intersectionArea(current, bounds)
+        guard primaryOverlap > 0, screens.dropFirst().allSatisfy({ screen in
+            let other = WindowGeometry.flip(screen.visibleFrame, primaryScreenHeight: primary.frame.height)
+            return primaryOverlap >= Self.intersectionArea(current, other)
+        }) else {
+            status = "Move the window to the main display to dock it."
+            return
+        }
+
+        removeClosedDockedWindows()
+        let window = DockedWindow(element: target, floatingFrame: current)
+        let nextLayout: DockedLayout
+        if let dockedLayout, let anchor = dockedWindows.last {
+            nextLayout = dockedLayout.inserting(window.id, beside: anchor.id, at: edge)
+        } else {
+            nextLayout = .window(window.id)
+        }
+        let nextWindows = dockedWindows + [window]
+        guard applyPlacements(placements(for: nextLayout, windows: nextWindows, within: bounds)) else { return }
+        dockedLayout = nextLayout
+        dockedWindows = nextWindows
+        status = "Window docked."
+    }
+
+    func floatTargetWindow() {
+        refreshPermission()
+        guard hasAccessibility, let target else { return }
+        removeClosedDockedWindows()
+        guard let window = dockedWindows.first(where: { CFEqual($0.element, target) }) else { return }
+        let nextWindows = dockedWindows.filter { $0.id != window.id }
+        let nextLayout = dockedLayout?.removing(window.id)
+        guard let primary = NSScreen.screens.first else { return }
+        let bounds = WindowGeometry.flip(primary.visibleFrame, primaryScreenHeight: primary.frame.height)
+        let remaining = placements(for: nextLayout, windows: nextWindows, within: bounds)
+        guard applyPlacements(remaining + [(window.element, window.floatingFrame)]) else { return }
+        dockedLayout = nextLayout
+        dockedWindows = nextWindows
+        status = "Window floated."
+    }
+
+    @discardableResult
+    func floatAllWindows() -> Bool {
+        guard hasDockedWindows else { return true }
+        refreshPermission()
+        guard hasAccessibility else {
+            status = "Enable Accessibility access to float docked windows."
+            return false
+        }
+        removeClosedDockedWindows()
+        guard applyPlacements(dockedWindows.map { ($0.element, $0.floatingFrame) }) else { return false }
+        dockedWindows = []
+        dockedLayout = nil
+        status = "All windows floated."
+        return true
+    }
+
+    private func removeClosedDockedWindows() {
+        let closed = dockedWindows.filter { window in
+            var value: CFTypeRef?
+            return AXUIElementCopyAttributeValue(window.element, kAXRoleAttribute as CFString, &value) == .invalidUIElement
+        }
+        let ids = Set(closed.map(\.id))
+        dockedWindows.removeAll { ids.contains($0.id) }
+        for window in closed {
+            dockedLayout = dockedLayout?.removing(window.id)
+        }
+    }
+
+    private func placements(for layout: DockedLayout?, windows: [DockedWindow], within bounds: CGRect)
+        -> [(window: AXUIElement, frame: CGRect)] {
+        let elements = Dictionary(uniqueKeysWithValues: windows.map { ($0.id, $0.element) })
+        return (layout?.placements(in: bounds) ?? []).compactMap { placement in
+            elements[placement.id].map { ($0, placement.frame) }
+        }
+    }
+
+    private func applyPlacements(_ placements: [(window: AXUIElement, frame: CGRect)]) -> Bool {
+        var originals: [(window: AXUIElement, frame: CGRect)] = []
+        for placement in placements {
+            guard let current = Self.frame(of: placement.window) else {
+                status = "A docked window is no longer available."
+                return false
+            }
+            originals.append((placement.window, current))
+        }
+        for (placement, original) in zip(placements, originals) {
+            if !Self.matches(original.frame, placement.frame) {
+                Self.setFrame(placement.frame, on: placement.window)
+            }
+        }
+        if placements.allSatisfy({ Self.hasFrame($0.frame, on: $0.window) }) { return true }
+
+        for original in originals where !Self.hasFrame(original.frame, on: original.window) {
+            Self.setFrame(original.frame, on: original.window)
+        }
+        if originals.allSatisfy({ Self.hasFrame($0.frame, on: $0.window) }) {
+            status = "An app limited the requested position or size. Previous positions restored."
+        } else {
+            status = "An app limited the requested position or size, and some positions could not be restored."
+        }
+        return false
+    }
+
+    private static func hasFrame(_ expected: CGRect, on window: AXUIElement) -> Bool {
+        guard let actual = frame(of: window) else { return false }
+        return matches(actual, expected)
+    }
+
+    private static func matches(_ actual: CGRect, _ expected: CGRect) -> Bool {
+        abs(actual.minX - expected.minX) < 3 && abs(actual.minY - expected.minY) < 3
+            && abs(actual.width - expected.width) < 3 && abs(actual.height - expected.height) < 3
     }
 
     static func openAccessibilitySettings() {

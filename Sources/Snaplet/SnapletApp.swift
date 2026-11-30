@@ -5,10 +5,17 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let store = PresetStore()
     let controls = WindowControls()
+    private let windowDragMonitor = WindowDragMonitor()
     private var manager: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        windowDragMonitor.start()
         if !controls.hasAccessibility { showManager() }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        windowDragMonitor.stop()
+        controls.floatAllWindows()
     }
 
     func showManager() {

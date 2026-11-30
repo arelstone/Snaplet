@@ -18,7 +18,7 @@ struct WindowActionGrid: View {
                 .buttonStyle(.bordered)
                 .help(action.title)
                 .accessibilityLabel(action.title)
-                .disabled(!controls.hasAccessibility || !controls.hasTarget)
+                .disabled(!controls.hasAccessibility || !controls.hasTarget || controls.targetIsDocked)
             }
         }
     }
@@ -68,6 +68,26 @@ struct MenuPalette: View {
             }
             Text(controls.targetName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             WindowActionGrid(controls: controls)
+            HStack {
+                if controls.targetIsDocked {
+                    Button("Float Window", action: controls.floatTargetWindow)
+                } else if controls.hasDockedWindows {
+                    Menu("Dock Window") {
+                        ForEach(DockEdge.allCases) { edge in
+                            Button(edge.rawValue) { controls.dock(edge) }
+                        }
+                    }
+                    .help("Split beside the most recently docked window")
+                    .disabled(!controls.hasAccessibility || !controls.hasTarget)
+                } else {
+                    Button("Dock Window") { controls.dock(.left) }
+                        .disabled(!controls.hasAccessibility || !controls.hasTarget)
+                }
+                if controls.hasDockedWindows {
+                    Button("Float All") { controls.floatAllWindows() }
+                        .disabled(!controls.hasAccessibility)
+                }
+            }
 
             if !controls.hasAccessibility {
                 Button("Enable Accessibility Access…", action: WindowControls.openAccessibilitySettings)
@@ -87,7 +107,9 @@ struct MenuPalette: View {
                     VStack(spacing: 4) {
                         ForEach(store.layouts) { layout in
                             Button {
-                                store.restore(layout)
+                                if controls.floatAllWindows() {
+                                    store.restore(layout)
+                                }
                             } label: {
                                 HStack {
                                     Image(systemName: "rectangle.3.group")

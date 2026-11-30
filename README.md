@@ -21,6 +21,8 @@ Look for the overlapping rectangles icon in the menu bar near the clock. The app
 
 Click the menu bar icon to open the window palette. Its tiles fill, halve, quarter, center, move between displays, toggle full screen (where supported), or revert the selected window. Hover a tile to see its label.
 
+On the main display, focus a window and choose **Dock Window**. To dock another window, focus it, reopen the palette, and choose an edge under **Dock Window**. This splits the most recently docked window. Choose **Float Window** to return the focused tile to its previous frame, or **Float All** to restore all docked windows. The individual window actions are available again after floating. Restoring a saved layout floats any docked windows first.
+
 Choose **Manage Layouts…** to open the layout manager. Arrange your windows, enter a name such as **Laptop** or **Development**, then save. To replace a preset, arrange your windows and click **Update** beside that preset in the manager. This keeps its name and replaces its saved windows and positions. If no eligible windows can be captured, the existing preset is kept. Restore a saved layout directly from the menu bar. Closing the layout manager leaves the app running; use **Quit Snaplet** from its menu to exit.
 
 Use **Accessibility Settings** in the layout manager to grant Snaplet access to move and resize other apps' windows. Saved layouts are stored in `~/Library/Application Support/Snaplet/layouts.json`.
@@ -29,11 +31,13 @@ Use **Accessibility Settings** in the layout manager to grant Snaplet access to 
 
 Apps must already be open. Layouts save absolute window positions; adapting them to changed display configurations and reliably distinguishing multiple windows with changing titles are future improvements. Automatic switching when displays change is not implemented.
 
+Docking is limited to the main display and the current Snaplet session. If an app cannot fit its tile, Snaplet attempts to restore the previous frames.
+
 ## Development status
 
 Snaplet is under active development and uses supported Apple APIs.
 
-The app builds successfully, and all nine geometry and preset-persistence tests pass. Accessibility access is enabled for the current bundle identifier, and both existing presets were verified after the data-folder migration. Live window control still requires verification. Local builds use **Snaplet**. Its private key stays in your login Keychain. The ignored `.local/signing.json` stores only public certificate identification and the Keychain path. Keep it across clean builds.
+The app builds successfully, and the layout, geometry, and preset-persistence tests pass. Accessibility access is enabled for the current bundle identifier, and both existing presets were verified after the data-folder migration. Live window control still requires verification. Local builds use **Snaplet**. Its private key stays in your login Keychain. The ignored `.local/signing.json` stores only public certificate identification and the Keychain path. Keep it across clean builds.
 
 The app's signing requirement pins its bundle identifier and this specific certificate. Changing either requires approving window-control access once. Subsequent builds reuse both identifiers. A missing identity stops the build with an error.
 
