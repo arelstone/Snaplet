@@ -191,7 +191,7 @@ final class WindowDragMonitor {
 }
 
 @MainActor
-private final class DockPreview {
+final class DockPreview {
     private var panel: NSPanel?
     private let logger = Logger(subsystem: "local.snaplet.app", category: "WindowDrag")
 
