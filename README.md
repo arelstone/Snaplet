@@ -23,7 +23,7 @@ Click the menu bar icon to open the window palette. Its tiles fill, halve, quart
 
 On the main display, focus a window and choose **Dock Window**. To dock another window, focus it, reopen the palette, and choose an edge under **Dock Window**. This splits the most recently docked window. Choose **Float Window** to return the focused tile to its previous frame, or **Float All** to restore all docked windows. The individual window actions are available again after floating. Restoring a saved layout floats any docked windows first.
 
-Drag a window by its title bar near a main display edge or the edge of an existing tile. The outline shows where the window will dock on release. Drag a docked window to another edge to reposition it, or release it away from a highlighted edge to float it. Press Escape to cancel.
+Drag a window by its title bar near a main display edge or the edge of an existing tile. The outline shows where the window will dock on release. When a docked window leaves the edge targets during a drag, it returns to its floating size. Drop it on another edge to reposition it or release away from an outline to float it. Press Escape to cancel.
 
 Drag the divider between tiled windows to resize its two sides. Tiles in other splits keep their positions. If an app refuses a smaller size, Snaplet keeps the last accepted layout.
 

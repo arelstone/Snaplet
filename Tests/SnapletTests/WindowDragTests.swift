@@ -47,4 +47,16 @@ struct WindowDragTests {
         #expect(drag.update(frame: resized, pointer: drop, released: true) == nil)
         #expect(drag.finish() == .ended)
     }
+
+    @Test func restoringTheFloatingSizeKeepsTheDragActive() {
+        var drag = WindowDrag(frame: frame, pointer: pointer)
+        let moved = CGPoint(x: 280, y: 118)
+        #expect(drag.update(frame: frame.offsetBy(dx: 40, dy: 0), pointer: moved) == .began)
+        let floated = CGRect(x: 130, y: 100, width: 380, height: 260)
+        drag.acceptFloatingSize(floated.size)
+        #expect(drag.update(frame: floated, pointer: moved) == .moved)
+        #expect(drag.update(frame: floated.offsetBy(dx: 20, dy: 0),
+                            pointer: CGPoint(x: 300, y: 118), released: true) == .moved)
+        #expect(drag.finish() == .ended)
+    }
 }

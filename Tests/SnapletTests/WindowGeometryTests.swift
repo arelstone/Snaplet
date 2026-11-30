@@ -3,6 +3,15 @@ import Testing
 @testable import Snaplet
 
 struct WindowGeometryTests {
+    @Test func returningToFloatingSizePreservesTheTitleBarGrip() {
+        let docked = CGRect(x: 100, y: 40, width: 900, height: 700)
+        let floating = CGSize(width: 480, height: 320)
+        let cursor = CGPoint(x: 980, y: 260)
+        let frame = WindowGeometry.floatingDragFrame(size: floating, at: cursor, from: docked,
+                                                     grabPoint: CGPoint(x: 775, y: 54))
+        #expect(frame == CGRect(x: 620, y: 246, width: 480, height: 320))
+    }
+
     @Test func verticallyStackedAndNegativeScreensRoundTrip() {
         let screens = [
             CGRect(x: 0, y: 25, width: 1440, height: 835),

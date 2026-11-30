@@ -11,6 +11,7 @@ struct WindowDrag {
     let initialFrame: CGRect
     let initialPointer: CGPoint
     private var lastOrigin: CGPoint?
+    private var floatingSize: CGSize?
 
     init(frame: CGRect, pointer: CGPoint) {
         initialFrame = frame
@@ -21,17 +22,26 @@ struct WindowDrag {
         lastOrigin != nil || hypot(pointer.x - initialPointer.x, pointer.y - initialPointer.y) >= 6
     }
 
+    mutating func acceptFloatingSize(_ size: CGSize) {
+        floatingSize = size
+    }
+
+    func isTracking(_ frame: CGRect?) -> Bool {
+        guard let frame else { return false }
+        return frame.size == initialFrame.size || frame.size == floatingSize
+    }
+
     mutating func update(frame: CGRect?, pointer: CGPoint, released: Bool = false) -> Update? {
         guard let frame else {
             return lastOrigin == nil ? nil : .cancelled
         }
-        guard frame.size == initialFrame.size else {
+        guard isTracking(frame) else {
             // macOS can resize a window at mouse-up when native edge tiling is enabled.
             if released { return nil }
             return lastOrigin == nil ? nil : .cancelled
         }
         if let lastOrigin {
-            if frame.origin == initialFrame.origin,
+            if frame.size == initialFrame.size, frame.origin == initialFrame.origin,
                hypot(pointer.x - initialPointer.x, pointer.y - initialPointer.y) > 12 {
                 return .cancelled
             }
@@ -62,7 +72,7 @@ final class WindowDragMonitor {
     private let logger = Logger(subsystem: "local.snaplet.app", category: "WindowDrag")
     private var monitor: Any?
     private var samplingTimer: Timer?
-    private var pending: (window: AXUIElement, drag: WindowDrag)?
+    private var pending: (window: AXUIElement, drag: WindowDrag, didTryFloatingSize: Bool)?
     private var isCancelled = false
     private weak var controls: WindowControls?
     private let preview = DockPreview()
@@ -103,7 +113,7 @@ final class WindowDragMonitor {
                 return
             }
             logger.debug("Mouse-down identified a window")
-            pending = (window, WindowDrag(frame: frame, pointer: point))
+            pending = (window, WindowDrag(frame: frame, pointer: point), false)
             // The WindowServer can take over native drags and omit AppKit events.
             let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.samplePointer() }
@@ -164,13 +174,20 @@ final class WindowDragMonitor {
                 log(end)
                 controls?.finishDrag(of: current.window, from: current.drag.initialFrame, at: point)
             }
-        } else if frame?.size != current.drag.initialFrame.size {
+        } else if !current.drag.isTracking(frame) {
             clearPending()
         } else {
-            pending = current
             if current.drag.finish() != nil {
-                preview.show(controls?.dropPreview(for: current.window, at: point))
+                let target = controls?.dropPreview(for: current.window, at: point)
+                if target == nil, !current.didTryFloatingSize {
+                    current.didTryFloatingSize = true
+                    if let actualSize = controls?.useFloatingDragSize(for: current.window, drag: current.drag, at: point) {
+                        current.drag.acceptFloatingSize(actualSize)
+                    }
+                }
+                preview.show(target)
             }
+            pending = current
         }
     }
 
