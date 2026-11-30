@@ -173,6 +173,15 @@ final class WindowControls {
         status = "Window docked."
     }
 
+    func dropPreview(for element: AXUIElement, at point: CGPoint) -> CGRect? {
+        guard let screen = NSScreen.screens.first else { return nil }
+        let display = WindowGeometry.flip(screen.frame, primaryScreenHeight: screen.frame.height)
+        let bounds = WindowGeometry.flip(screen.visibleFrame, primaryScreenHeight: screen.frame.height)
+        let id = dockedWindows.first { CFEqual($0.element, element) }?.id ?? UUID()
+        let plan = DockedLayout.layoutForDrop(id, at: point, display: display, within: bounds, from: dockedLayout)
+        return plan?.placements(in: bounds).first { $0.id == id }?.frame
+    }
+
     func floatTargetWindow() {
         refreshPermission()
         guard hasAccessibility, let target else { return }

@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import Carbon.HIToolbox
 import OSLog
 
 struct WindowDrag {
@@ -25,6 +26,10 @@ struct WindowDrag {
             return lastOrigin == nil ? nil : .cancelled
         }
         if let lastOrigin {
+            if frame.origin == initialFrame.origin,
+               hypot(pointer.x - initialPointer.x, pointer.y - initialPointer.y) > 12 {
+                return .cancelled
+            }
             guard lastOrigin != frame.origin else { return nil }
             self.lastOrigin = frame.origin
             return .moved
@@ -53,9 +58,12 @@ final class WindowDragMonitor {
     private var monitor: Any?
     private var samplingTimer: Timer?
     private var pending: (window: AXUIElement, drag: WindowDrag)?
+    private weak var controls: WindowControls?
+    private let preview = DockPreview()
 
-    func start() {
+    func start(controls: WindowControls) {
         guard monitor == nil else { return }
+        self.controls = controls
         monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) {
             [weak self] event in
             MainActor.assumeIsolated { self?.observe(event) }
@@ -103,6 +111,12 @@ final class WindowDragMonitor {
     }
 
     private func samplePointer() {
+        if pending?.drag.finish() != nil,
+           CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(kVK_Escape)) {
+            log(.cancelled)
+            clearPending()
+            return
+        }
         guard let primary = NSScreen.screens.first else {
             clearPending()
             return
@@ -119,14 +133,20 @@ final class WindowDragMonitor {
             return
         }
         let frame = WindowControls.frame(of: current.window)
-        if let update = current.drag.update(frame: frame, pointer: point) { log(update) }
-        if frame?.size != current.drag.initialFrame.size {
+        let change = current.drag.update(frame: frame, pointer: point)
+        if let change { log(change) }
+        if change == .cancelled || frame?.size != current.drag.initialFrame.size {
             clearPending()
         } else if released {
-            if let end = current.drag.finish() { log(end) }
             clearPending()
+            if let end = current.drag.finish() {
+                log(end)
+            }
         } else {
             pending = current
+            if current.drag.finish() != nil {
+                preview.show(controls?.dropPreview(for: current.window, at: point))
+            }
         }
     }
 
@@ -134,6 +154,7 @@ final class WindowDragMonitor {
         pending = nil
         samplingTimer?.invalidate()
         samplingTimer = nil
+        preview.show(nil)
     }
 
     private func window(at point: CGPoint) -> AXUIElement? {
@@ -166,5 +187,54 @@ final class WindowDragMonitor {
         case .ended: logger.notice("Window drag ended")
         case .cancelled: logger.notice("Window drag cancelled")
         }
+    }
+}
+
+@MainActor
+private final class DockPreview {
+    private var panel: NSPanel?
+    private let logger = Logger(subsystem: "local.snaplet.app", category: "WindowDrag")
+
+    func show(_ frame: CGRect?) {
+        guard let frame, let primary = NSScreen.screens.first else {
+            if panel?.isVisible == true {
+                panel?.orderOut(nil)
+                logger.debug("Dock preview hidden")
+            }
+            return
+        }
+
+        let visibleFrame = WindowGeometry.flip(frame, primaryScreenHeight: primary.frame.height)
+            .insetBy(dx: 5, dy: 5)
+        guard visibleFrame.width > 0, visibleFrame.height > 0 else {
+            panel?.orderOut(nil)
+            return
+        }
+        let panel = self.panel ?? makePanel()
+        self.panel = panel
+        if panel.frame != visibleFrame { panel.setFrame(visibleFrame, display: true) }
+        if !panel.isVisible {
+            panel.orderFrontRegardless()
+            logger.debug("Dock preview shown")
+        }
+    }
+
+    private func makePanel() -> NSPanel {
+        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+                            backing: .buffered, defer: true)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.ignoresMouseEvents = true
+        panel.level = .floating
+        panel.collectionBehavior = [.transient, .ignoresCycle]
+        let fill = NSView()
+        fill.wantsLayer = true
+        fill.layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.22).cgColor
+        fill.layer?.borderColor = NSColor.controlAccentColor.cgColor
+        fill.layer?.borderWidth = 2
+        fill.layer?.cornerRadius = 12
+        panel.contentView = fill
+        return panel
     }
 }

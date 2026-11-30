@@ -8,6 +8,15 @@ enum DockEdge: String, CaseIterable, Identifiable {
 
     var id: Self { self }
 
+    static func nearest(to point: CGPoint, in frame: CGRect, within distance: CGFloat) -> Self? {
+        let distances: [(edge: Self, distance: CGFloat)] = [
+            (.left, abs(point.x - frame.minX)),
+            (.right, abs(point.x - frame.maxX)),
+            (.top, abs(point.y - frame.minY)),
+            (.bottom, abs(point.y - frame.maxY))
+        ]
+        return distances.filter { $0.distance <= distance }.min { $0.distance < $1.distance }?.edge
+    }
 }
 
 indirect enum DockedLayout: Equatable {
@@ -17,18 +26,38 @@ indirect enum DockedLayout: Equatable {
     func inserting(_ id: UUID, beside anchor: UUID, at edge: DockEdge) -> Self {
         switch self {
         case let .window(current) where current == anchor:
-            switch edge {
-            case .left: .split(horizontal: true, .window(id), self)
-            case .right: .split(horizontal: true, self, .window(id))
-            case .top: .split(horizontal: false, .window(id), self)
-            case .bottom: .split(horizontal: false, self, .window(id))
-            }
+            inserting(id, at: edge)
         case .window:
             self
         case let .split(horizontal, first, second):
             .split(horizontal: horizontal, first.inserting(id, beside: anchor, at: edge),
                    second.inserting(id, beside: anchor, at: edge))
         }
+    }
+
+    func inserting(_ id: UUID, at edge: DockEdge) -> Self {
+        switch edge {
+        case .left: .split(horizontal: true, .window(id), self)
+        case .right: .split(horizontal: true, self, .window(id))
+        case .top: .split(horizontal: false, .window(id), self)
+        case .bottom: .split(horizontal: false, self, .window(id))
+        }
+    }
+
+    static func layoutForDrop(_ id: UUID, at point: CGPoint, display: CGRect,
+                              within bounds: CGRect, from layout: Self?) -> Self? {
+        guard display.contains(point) else { return nil }
+        if let edge = DockEdge.nearest(to: point, in: display, within: 26)
+            ?? DockEdge.nearest(to: point, in: bounds, within: 26) {
+            let remaining = layout?.removing(id)
+            return remaining?.inserting(id, at: edge) ?? .window(id)
+        }
+        guard let layout, let target = layout.placements(in: bounds).first(where: {
+            $0.id != id && $0.frame.contains(point)
+        }) else { return nil }
+        let distance = min(26, min(target.frame.width, target.frame.height) / 4)
+        guard let edge = DockEdge.nearest(to: point, in: target.frame, within: distance) else { return nil }
+        return layout.removing(id)?.inserting(id, beside: target.id, at: edge)
     }
 
     func removing(_ id: UUID) -> Self? {

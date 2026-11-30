@@ -23,6 +23,8 @@ Click the menu bar icon to open the window palette. Its tiles fill, halve, quart
 
 On the main display, focus a window and choose **Dock Window**. To dock another window, focus it, reopen the palette, and choose an edge under **Dock Window**. This splits the most recently docked window. Choose **Float Window** to return the focused tile to its previous frame, or **Float All** to restore all docked windows. The individual window actions are available again after floating. Restoring a saved layout floats any docked windows first.
 
+When you drag by the title bar near the main display edge or the edge of an existing tile, a blue outline shows the proposed dock position. Dragging away from the edge or releasing the window clears the preview.
+
 Choose **Manage Layouts…** to open the layout manager. Arrange your windows, enter a name such as **Laptop** or **Development**, then save. To replace a preset, arrange your windows and click **Update** beside that preset in the manager. This keeps its name and replaces its saved windows and positions. If no eligible windows can be captured, the existing preset is kept. Restore a saved layout directly from the menu bar. Closing the layout manager leaves the app running; use **Quit Snaplet** from its menu to exit.
 
 Use **Accessibility Settings** in the layout manager to grant Snaplet access to move and resize other apps' windows. Saved layouts are stored in `~/Library/Application Support/Snaplet/layouts.json`.

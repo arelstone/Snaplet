@@ -9,7 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var manager: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        windowDragMonitor.start()
+        windowDragMonitor.start(controls: controls)
         if !controls.hasAccessibility { showManager() }
     }
 

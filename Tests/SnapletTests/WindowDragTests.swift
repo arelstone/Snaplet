@@ -29,4 +29,11 @@ struct WindowDragTests {
         #expect(drag.update(frame: frame.offsetBy(dx: 10, dy: 0), pointer: CGPoint(x: 250, y: 118)) == .began)
         #expect(drag.update(frame: nil, pointer: CGPoint(x: 250, y: 118)) == .cancelled)
     }
+
+    @Test func nativeCancellationRestoresTheOriginWhileThePointerIsStillAway() {
+        var drag = WindowDrag(frame: frame, pointer: pointer)
+        #expect(drag.update(frame: frame.offsetBy(dx: 40, dy: 0),
+                            pointer: CGPoint(x: 280, y: 118)) == .began)
+        #expect(drag.update(frame: frame, pointer: CGPoint(x: 280, y: 118)) == .cancelled)
+    }
 }

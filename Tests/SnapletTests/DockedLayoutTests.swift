@@ -52,4 +52,40 @@ struct DockedLayoutTests {
         #expect(remaining?.removing(first) == .window(third))
         #expect(remaining?.removing(first)?.removing(third) == nil)
     }
+
+    @Test func displayEdgesDockAtTheRootAndTheInteriorStaysFloating() {
+        let original = UUID()
+        let dragged = UUID()
+        let bounds = CGRect(x: 0, y: 25, width: 800, height: 600)
+        let display = CGRect(x: 0, y: 0, width: 800, height: 700)
+        let layout = DockedLayout.window(original)
+        #expect(DockedLayout.layoutForDrop(dragged, at: CGPoint(x: 790, y: 300),
+                                          display: display, within: bounds, from: layout)
+                == .split(horizontal: true, .window(original), .window(dragged)))
+        #expect(DockedLayout.layoutForDrop(dragged, at: CGPoint(x: 10, y: 300),
+                                          display: display, within: bounds, from: nil) == .window(dragged))
+        #expect(DockedLayout.layoutForDrop(dragged, at: CGPoint(x: 400, y: 300),
+                                          display: display, within: bounds, from: layout) == nil)
+        #expect(DockedLayout.layoutForDrop(dragged, at: CGPoint(x: -4, y: 300),
+                                          display: display, within: bounds, from: layout) == nil)
+        let bottom = DockedLayout.layoutForDrop(dragged, at: CGPoint(x: 400, y: 691),
+                                               display: display, within: bounds, from: layout)
+        #expect(bottom?.placements(in: bounds).first { $0.id == dragged }?.frame
+                == CGRect(x: 0, y: 325, width: 800, height: 300))
+    }
+
+    @Test func anInternalEdgePreviewsATileMoveWithoutDuplicatingIt() {
+        let first = UUID()
+        let dragged = UUID()
+        let anchor = UUID()
+        let bounds = CGRect(x: 0, y: 0, width: 900, height: 600)
+        let layout = DockedLayout.window(first)
+            .inserting(dragged, beside: first, at: .right)
+            .inserting(anchor, beside: dragged, at: .bottom)
+        let next = DockedLayout.layoutForDrop(dragged, at: CGPoint(x: 540, y: 305),
+                                            display: bounds, within: bounds, from: layout)
+        #expect(next == .split(horizontal: true, .window(first),
+                               .split(horizontal: false, .window(dragged), .window(anchor))))
+        #expect(next?.placements(in: bounds).filter { $0.id == dragged }.count == 1)
+    }
 }
