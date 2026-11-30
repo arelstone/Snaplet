@@ -44,6 +44,13 @@ enum WindowAction: String, CaseIterable, Identifiable {
 }
 
 enum WindowGeometry {
+    static func floatingDragFrame(size: CGSize, at point: CGPoint, from tile: CGRect, grabPoint: CGPoint) -> CGRect {
+        let horizontal = min(1, max(0, (grabPoint.x - tile.minX) / max(1, tile.width)))
+        let vertical = min(size.height, max(0, grabPoint.y - tile.minY))
+        return CGRect(x: point.x - horizontal * size.width, y: point.y - vertical,
+                      width: size.width, height: size.height)
+    }
+
     /// AX uses a top-left origin; AppKit uses a bottom-left origin.
     static func flip(_ rect: CGRect, primaryScreenHeight: CGFloat) -> CGRect {
         CGRect(x: rect.minX, y: primaryScreenHeight - rect.maxY, width: rect.width, height: rect.height)

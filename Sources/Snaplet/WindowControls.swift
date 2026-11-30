@@ -185,6 +185,26 @@ final class WindowControls {
         removeClosedDockedWindows()
     }
 
+    func useFloatingDragSize(for element: AXUIElement, drag: WindowDrag, at point: CGPoint) -> CGSize? {
+        guard let managed = dockedWindows.first(where: { CFEqual($0.element, element) }),
+              let current = Self.frame(of: element),
+              current.size != managed.floatingFrame.size else { return nil }
+
+        var requestedSize = managed.floatingFrame.size
+        guard let size = AXValueCreate(.cgSize, &requestedSize),
+              AXUIElementSetAttributeValue(element, kAXSizeAttribute as CFString, size) == .success,
+              let resized = Self.frame(of: element), resized.size != current.size else { return nil }
+
+        let target = WindowGeometry.floatingDragFrame(size: resized.size, at: point,
+                                                       from: drag.initialFrame, grabPoint: drag.initialPointer)
+        var origin = target.origin
+        if let position = AXValueCreate(.cgPoint, &origin) {
+            AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, position)
+        }
+        dragLogger.debug("Restored floating size during drag")
+        return resized.size
+    }
+
     func finishDrag(of element: AXUIElement, from initialFrame: CGRect, at point: CGPoint) {
         guard AXIsProcessTrusted(), let current = Self.frame(of: element) else { return }
         removeClosedDockedWindows()
